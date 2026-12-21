@@ -49,7 +49,7 @@ const contentTypes = new Map([
   [".woff2", "font/woff2"],
 ]);
 
-export function securityHeaders() {
+export function securityHeaders({ formRedirectOrigin = "" } = {}) {
   const { read, publish } = hiveRelayLists();
   const relayOrigins = [...new Set([...DEFAULT_NOSTR_RELAYS, ...read, ...publish].map(url => new URL(url).origin))];
   const pfdocsFrameOrigin = (() => {
@@ -75,7 +75,7 @@ export function securityHeaders() {
       `frame-src 'self'${pfdocsFrameOrigin ? ` ${pfdocsFrameOrigin}` : ""}`,
       "object-src 'none'",
       "base-uri 'self'",
-      "form-action 'self'",
+      formRedirectOrigin ? `form-action 'self' ${formRedirectOrigin}` : "form-action 'self'",
       "frame-ancestors 'none'",
     ].join("; "),
   };
@@ -185,9 +185,9 @@ function rateLimitKey(req, route, session = null, extra = "") {
   ].join(":");
 }
 
-export async function enforceRateLimit(req, res, { route, session = null, extra = "", limit, windowMs }) {
+export async function enforceRateLimit(req, res, { route, session = null, extra = "", authenticatedClientId, limit, windowMs }) {
   const result = await checkRouteRateLimit({
-    key: rateLimitKey(req, route, session, extra),
+    key: authenticatedClientId ? `${route}:client:${authenticatedClientId}` : rateLimitKey(req, route, session, extra),
     route,
     limit,
     windowMs,
@@ -231,7 +231,7 @@ export function crossOriginMutation(req, env = process.env) {
   }
 }
 
-export async function enforceRoutePolicy(req, url, res, session) {
+export async function enforceRoutePolicy(req, url, res, session, { invalidBodyLimit } = {}) {
   if (crossOriginMutation(req)) {
     json(res, 403, { ok: false, error: "cross_origin_request_rejected", message: "This request must come from the Task Node site." });
     return true;
@@ -287,8 +287,9 @@ export async function enforceRoutePolicy(req, url, res, session) {
       return true;
     }
     try {
-      await readJson(req, bodyContract.maxBytes, bodyContract.schema);
+      await readJson(req, bodyContract.maxBytes, bodyContract.schema, { form: policy.form });
     } catch (error) {
+      if (invalidBodyLimit && await enforceRateLimit(req, res, invalidBodyLimit)) return true;
       json(res, error?.status || 400, {
         ok: false,
         route: policy.id,
