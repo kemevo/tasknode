@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is required for Context Rewrite sample smoke.");
@@ -94,6 +93,19 @@ const conversationId = `chat_context_rewrite_smoke_${suffix}`;
 
 try {
   await migrateDatabase();
+  // The missing-instructions response includes the estimate without starting a job.
+  const { handleContextRewriteRoute } = await import("../server/context-rewrite-actions.js");
+  process.env.CONTEXT_REWRITE_GLM_MODEL = "mock-scorer";
+  process.env.CONTEXT_REWRITE_RESEARCH_MODEL = "qwen/qwen3.7-max";
+  let estimate;
+  await handleContextRewriteRoute({
+    url: new URL("https://fixture.invalid/api/context/rewrite/jobs"), req: { method: "POST" }, session: { accountId },
+    readJson: async () => ({}), json: (_res, _status, body) => { estimate = body.estimate; },
+  });
+  assert.equal(estimate.models.polish, "mock-scorer");
+  assert.equal(estimate.models.research, "qwen/qwen3.7-max");
+  delete process.env.CONTEXT_REWRITE_GLM_MODEL;
+  delete process.env.CONTEXT_REWRITE_RESEARCH_MODEL;
   await query("DELETE FROM jobs_corpus_sources WHERE raw_sha256 = $1", [jobsRawSha]);
   await ingestJobsCorpus({
     raw: jobsRaw,
@@ -103,7 +115,12 @@ try {
     force: true,
   });
 
-  const sample = await readFile("/home/pfrpc/repos/sample_context.md", "utf8");
+  const sample = [
+    "# Project notes",
+    "Build a dashboard that makes outstanding tasks easy to find.",
+    "Interview contributors, test the layout on phones and measure completion time.",
+    "Ship the task list first. Defer the calendar until we have feedback.",
+  ].join("\n\n");
   const beforeScore = localContextScore(sample);
   await saveContextDocument({
     accountId,
@@ -241,6 +258,7 @@ try {
     jobsRetrieval: resumeSource.jobsRetrieval,
   });
   const models = contextRewriteModels();
+  assert.deepEqual([...new Set(Object.values(models))], ["deepseek/deepseek-v4.1-flash-1214"]);
   const seededScores = [];
   for (const task of [
     { modelFamily: "glm", model: models.glm, runIndex: 1 },
