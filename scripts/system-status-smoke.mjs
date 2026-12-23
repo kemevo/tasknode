@@ -22,7 +22,15 @@ process.env.ETH_DEPOSIT_RPC_URL = "https://ethuser:ethpass@eth.example.test/json
 const { handleSystemStatusRoute, readSystemStatus } = await import("../server/system-status.js");
 const { routePolicyForPath } = await import("../server/route-policies.js");
 
+process.env.INFERENCE_AMBIENT_BACKUP_ENABLED = "true";
+process.env.AMBIENT_API_KEY = "unused-backup";
+process.env.TASKNODE_HIVE_BOARD_SECRETARY_MODEL = "deepseek/deepseek-v4-pro";
+process.env.TASKNODE_HIVE_IMMEDIATE_MODEL = "qwen/qwen3.7-max";
+const { hiveImmediateResponseStatus } = await import("../server/hive-immediate-response.js");
+assert.equal(hiveImmediateResponseStatus().model, "qwen/qwen3.7-max");
 const status = await readSystemStatus();
+const secretary = status.categories.flatMap(category => category.items).find(item => item.id === "hive_board_secretary");
+assert.ok(secretary.details.includes("model=deepseek/deepseek-v4-pro"));
 assert.equal(status.ok, true);
 assert.equal(status.database.enabled, false);
 assert.equal(status.summary.total, 23);
@@ -64,9 +72,9 @@ for (const mode of ["GPT-6 Astra", "GPT-6.3 Astra", "Kimi K3.1 Pro", "Claude Opu
   assert.equal(pricingModes.get(mode).billingPolicy, "provider_api_cost");
   assert.deepEqual(pricingModes.get(mode).providerOrder, ["vercel"]);
 }
-assert.equal(pricingModes.get("Instant")?.model, "deepseek/deepseek-v4.1-flash-1017");
+assert.equal(pricingModes.get("Instant")?.model, "deepseek/deepseek-v4.1-flash-1214");
 assert.equal(pricingModes.get("Instant")?.maxOutputTokens, 16384);
-assert.equal(pricingModes.get("Thinking")?.model, "deepseek/deepseek-v4.1-flash-1017");
+assert.equal(pricingModes.get("Thinking")?.model, "deepseek/deepseek-v4.1-flash-1214");
 assert.equal(pricingModes.get("Thinking")?.reasoning, "xhigh");
 assert.equal(pricingModes.get("Thinking")?.providerLabel, "Vercel AI Gateway");
 assert.equal(pricingModes.get("Thinking")?.configuredPricing?.inputUsdPerMillion, 0.4725);
@@ -74,7 +82,7 @@ assert.equal(pricingModes.get("Thinking")?.configuredPricing?.inputCacheHitUsdPe
 assert.equal(pricingModes.get("Thinking")?.configuredPricing?.outputUsdPerMillion, 1.98);
 assert.deepEqual(pricingModes.get("Thinking")?.providerOrder, ["vercel"]);
 assert.match(pricingModes.get("Thinking")?.privacyPolicy || "", /Vercel AI Gateway/);
-assert.equal(pricingModes.get("Help")?.model, "deepseek/deepseek-v4.1-flash-1017");
+assert.equal(pricingModes.get("Help")?.model, "deepseek/deepseek-v4.1-flash-1214");
 assert.equal(pricingModes.get("Help")?.providerLabel, "Vercel AI Gateway");
 assert.equal(pricingModes.get("Help")?.reasoning, "");
 assert.equal(pricingModes.get("Help")?.estimatedOutputTokens, 1200);
